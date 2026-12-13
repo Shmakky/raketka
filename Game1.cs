@@ -70,6 +70,7 @@ public sealed class Game1 : Game
     private const int ScoreNameLength = ScoreBoardStore.NameLength;
     private const int MaxBackgroundObjects = 5;
     private static readonly Color BackgroundObjectTint = new(255, 255, 255, 145);
+    private static readonly Color HudScoreColor = new(255, 232, 161);
     private static readonly string[] BackgroundSpriteFiles =
     {
         "1-ruzova-pruhovana-planeta.png",
@@ -1282,28 +1283,51 @@ public sealed class Game1 : Game
 
     private void DrawHudText()
     {
-        string text = "SCORE " + score.ToString("D4", CultureInfo.InvariantCulture);
         spriteBatch.Begin(samplerState: SamplerState.PointClamp);
 
         if (lives == 0 && restartDelay == 0f)
         {
-            DrawScoreBoard(text);
+            DrawScoreBoard();
         }
         else
         {
             float scale = HudScale;
-            float width = scoreFont.MeasureString(text).X * scale;
-            var position = new Vector2((int)(screenWidth - HudMargin - width), HudMargin);
-            spriteBatch.DrawString(scoreFont, text, position + new Vector2(2, 2),
-                Color.Black, 0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
-            spriteBatch.DrawString(scoreFont, text, position,
-                new Color(255, 232, 161), 0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
+            float x = MathF.Round(screenWidth - HudMargin - ScoreLineWidth(scale));
+            DrawScoreLine(x, HudMargin, scale, HudScoreColor);
         }
 
         spriteBatch.End();
     }
 
-    private void DrawScoreBoard(string finalScore)
+    // Skóre se všude kreslí stejně jako na žebříčku: osm pevných pozic.
+    private float ScoreLineWidth(float scale)
+    {
+        string label = ScoreLabel();
+        float labelWidth = label.Length > 0 ? scoreFont.MeasureString(label).X * scale : 0f;
+        return labelWidth + (label.Length > 0 ? 10f * scale : 0f) + ScoreDigitCount * scoreDigitAdvance * scale;
+    }
+
+    private void DrawScoreLine(float x, float y, float scale, Color color)
+    {
+        var position = new Vector2(x, y);
+        string label = ScoreLabel();
+        if (label.Length > 0)
+        {
+            float labelWidth = scoreFont.MeasureString(label).X * scale;
+            spriteBatch.DrawString(scoreFont, label, position + new Vector2(2, 2),
+                Color.Black, 0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
+            spriteBatch.DrawString(scoreFont, label, position,
+                color, 0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
+            position.X += labelWidth + 10f * scale;
+        }
+
+        DrawScoreNumber(score, ScoreDigitCount, position + new Vector2(2, 2), scale, Color.Black);
+        DrawScoreNumber(score, ScoreDigitCount, position, scale, color);
+    }
+
+    private string ScoreLabel() => SupportedHudLabel(scoreFont, "SCORE", "");
+
+    private void DrawScoreBoard()
     {
         float scale = Math.Min(HudScale, Math.Min((screenWidth - 48f) / ScoreBoardWidth, (screenHeight - 48f) / 474f));
         int width = (int)(ScoreBoardWidth * scale);
@@ -1314,7 +1338,7 @@ public sealed class Game1 : Game
             new Color(78, 208, 236));
 
         DrawCenteredHudText(SupportedHudLabel(scoreFont, "GAME OVER", ""), panel.Y + 42f * scale, 1.4f * scale);
-        DrawCenteredHudText(finalScore, panel.Y + 88f * scale, scale);
+        DrawScoreLine(MathF.Round((screenWidth - ScoreLineWidth(scale)) / 2f), panel.Y + 88f * scale, scale, Color.White);
         string heading = scoreBoardUnavailable ? "ZEBRICEK NEDOSTUPNY" : "SCORE BOARD";
         DrawCenteredHudText(SupportedHudLabel(scoreFont, heading, "SCORE"), panel.Y + 133f * scale, scale);
 
