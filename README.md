@@ -54,8 +54,9 @@ Hotové buildy pro Windows, Linux a macOS najdete v
 | Windows | `%LOCALAPPDATA%\Raketka\scores.txt` |
 | Linux / macOS | `~/.Raketka/scores.txt` |
 
-Na Windows jde nastavit proměnnou `RAKETKA_SHARED_SCORES` na cestu k souboru
-(sdílený síťový disk) a hra bude tabulku číst a zapisovat tam.
+Na Windows hra použije sdílený soubor `W:\_\scores.txt`, pokud je dostupný pro čtení
+i zápis. Jinou sdílenou cestu lze nastavit proměnnou `RAKETKA_SHARED_SCORES`.
+Při nedostupnosti sdíleného souboru hra použije místní cestu z tabulky.
 
 ## Struktura projektu
 

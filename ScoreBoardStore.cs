@@ -17,8 +17,7 @@ internal sealed class ScoreBoardStore(string localPath, string? sharedPath = nul
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Raketka", "scores.txt");
         if (OperatingSystem.IsWindows())
         {
-            // Optional shared scoreboard, e.g. on a network drive.
-            string? shared = Environment.GetEnvironmentVariable("RAKETKA_SHARED_SCORES");
+            string shared = Environment.GetEnvironmentVariable("RAKETKA_SHARED_SCORES") ?? @"W:\_\scores.txt";
             return new ScoreBoardStore(previousPath, string.IsNullOrWhiteSpace(shared) ? null : shared);
         }
 

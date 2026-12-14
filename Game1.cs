@@ -13,7 +13,7 @@ using Microsoft.Xna.Framework.Input;
 
 namespace Raketka;
 
-public sealed class Game1 : Game
+public sealed partial class Game1 : Game
 {
     private const int FrameWidth = 48;
     private const int FrameHeight = 64;
@@ -70,7 +70,6 @@ public sealed class Game1 : Game
     private const int ScoreNameLength = ScoreBoardStore.NameLength;
     private const int MaxBackgroundObjects = 5;
     private static readonly Color BackgroundObjectTint = new(255, 255, 255, 145);
-    private static readonly Color HudScoreColor = new(255, 232, 161);
     private static readonly string[] BackgroundSpriteFiles =
     {
         "1-ruzova-pruhovana-planeta.png",
@@ -152,9 +151,10 @@ public sealed class Game1 : Game
     private float ufoSpawnDelay;
     private bool ufoAssaultActive;
 
+    private bool AnyUfoActive => ufos[0].Active || ufos[1].Active;
     private bool MaximumDifficulty =>
         activeAsteroidCount == MaxAsteroids && AsteroidSpeedMultiplier >= MaxSpeedMultiplier;
-    private bool AnyUfoActive => ufos[0].Active || ufos[1].Active;
+    private bool CanShowScoreBoard => lives == 0 && restartDelay == 0f && roundTitle == RoundTitle.None;
 
     private Span<Asteroid> ActiveAsteroids => asteroids.AsSpan(0, activeAsteroidCount);
     private float AsteroidSpeedMultiplier =>
@@ -215,6 +215,7 @@ public sealed class Game1 : Game
         spriteBatch = new SpriteBatch(GraphicsDevice);
         assets = new AssetPack(Services);
         scoreFont = assets.Load<SpriteFont>("scorefont");
+        LoadRoundTitles();
         scoreGlyphs = scoreFont.GetGlyphs();
         for (char digit = '0'; digit <= '9'; digit++)
             scoreDigitAdvance = MathF.Max(scoreDigitAdvance, scoreFont.MeasureString(digit.ToString()).X);
@@ -286,10 +287,13 @@ public sealed class Game1 : Game
             return;
         }
 
-        if (lives > 0 && restartDelay == 0f)
-            AdvanceDifficulty(elapsed);
-
-        UpdateAsteroids(elapsed);
+        UpdateRoundTitle(elapsed);
+        if (roundTitle != RoundTitle.Start)
+        {
+            if (lives > 0 && restartDelay == 0f)
+                AdvanceDifficulty(elapsed);
+            UpdateAsteroids(elapsed);
+        }
         UpdateExplosions(elapsed);
         UpdateRound(keyboard, mouse, elapsed);
 
@@ -375,6 +379,7 @@ public sealed class Game1 : Game
         ufoSpawnDelay = FirstUfoDelay;
         ufoAssaultActive = false;
         RespawnShip();
+        BeginRoundTitle(RoundTitle.Start);
     }
 
     private void RespawnShip()
@@ -385,7 +390,6 @@ public sealed class Game1 : Game
         previousMousePosition = null;
         mouseTarget = null;
         asteroidFragments.Clear();
-
         for (int i = 0; i < activeAsteroidCount; i++)
             SpawnAsteroid(i, extraGap: i * 120, initialSize: AsteroidSizes[i % AsteroidSizes.Length]);
     }
@@ -404,7 +408,7 @@ public sealed class Game1 : Game
 
         if (lives == 0)
         {
-            if (confirm && !checkingScoreRank && scoreWrite is null)
+            if (confirm && CanShowScoreBoard && !checkingScoreRank && scoreWrite is null)
             {
                 if (enteringScoreName)
                     SubmitScore();
@@ -415,9 +419,12 @@ public sealed class Game1 : Game
         }
 
         MoveShip(keyboard, mouse, elapsed);
-        UpdateUfos(elapsed);
-        UpdateEnemyShots(elapsed);
-        if (ShipTouchesAsteroid() || UfoThreatHitsShip())
+        if (roundTitle != RoundTitle.Start)
+        {
+            UpdateUfos(elapsed);
+            UpdateEnemyShots(elapsed);
+        }
+        if (roundTitle != RoundTitle.Start && (ShipTouchesAsteroid() || UfoThreatHitsShip()))
         {
             var center = ship + new Vector2(ShipWidth / 2f, ShipHeight * 0.42f);
             StartExplosion(center, SmallExplosionDrawSize);
@@ -425,13 +432,14 @@ public sealed class Game1 : Game
             lifeIconPulseEnds.Remove(lives);
             if (lives == 0)
             {
+                BeginRoundTitle(RoundTitle.GameOver);
                 checkingScoreRank = true;
                 scoreRefreshDelay = 0f;
-                pickups.Clear();
             }
             restartDelay = SecondsBeforeRestart;
             shots.Clear();
             enemyShots.Clear();
+            pickups.Clear();
             if (AnyUfoActive)
             {
                 ClearUfos();
@@ -446,7 +454,7 @@ public sealed class Game1 : Game
 
     private void OnScoreNameInput(object? sender, TextInputEventArgs input)
     {
-        if (!enteringScoreName || restartDelay > 0f || scoreWrite is not null)
+        if (!enteringScoreName || !CanShowScoreBoard || scoreWrite is not null)
             return;
 
         if (input.Character == '\b')
@@ -1129,6 +1137,7 @@ public sealed class Game1 : Game
             DrawRocket(new Rectangle((int)ship.X, (int)ship.Y, ShipWidth, ShipHeight));
 
         DrawLives();
+        DrawRoundTitle();
         spriteBatch.End();
         DrawHudText();
         base.Draw(gameTime);
@@ -1285,47 +1294,33 @@ public sealed class Game1 : Game
     {
         spriteBatch.Begin(samplerState: SamplerState.PointClamp);
 
-        if (lives == 0 && restartDelay == 0f)
-        {
+        if (CanShowScoreBoard)
             DrawScoreBoard();
-        }
         else
-        {
-            float scale = HudScale;
-            float x = MathF.Round(screenWidth - HudMargin - ScoreLineWidth(scale));
-            DrawScoreLine(x, HudMargin, scale, HudScoreColor);
-        }
+            DrawLabeledScore(new Vector2(screenWidth - HudMargin, HudMargin), HudScale,
+                new Color(255, 232, 161), centered: false);
 
         spriteBatch.End();
     }
 
-    // Skóre se všude kreslí stejně jako na žebříčku: osm pevných pozic.
-    private float ScoreLineWidth(float scale)
+    private void DrawLabeledScore(Vector2 anchor, float scale, Color color, bool centered)
     {
-        string label = ScoreLabel();
-        float labelWidth = label.Length > 0 ? scoreFont.MeasureString(label).X * scale : 0f;
-        return labelWidth + (label.Length > 0 ? 10f * scale : 0f) + ScoreDigitCount * scoreDigitAdvance * scale;
+        const string label = "SCORE ";
+        Vector2 labelSize = scoreFont.MeasureString(label) * scale;
+        float totalWidth = labelSize.X + ScoreNumberWidth(scale);
+        Vector2 position = centered
+            ? anchor - new Vector2(totalWidth / 2f, labelSize.Y / 2f)
+            : new Vector2((int)(anchor.X - totalWidth), anchor.Y);
+        var shadow = new Vector2(2f);
+        var numberPosition = position + new Vector2(labelSize.X, 0f);
+
+        spriteBatch.DrawString(scoreFont, label, position + shadow,
+            Color.Black, 0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
+        DrawScoreNumber(score, numberPosition + shadow, scale, Color.Black);
+        spriteBatch.DrawString(scoreFont, label, position,
+            color, 0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
+        DrawScoreNumber(score, numberPosition, scale, color);
     }
-
-    private void DrawScoreLine(float x, float y, float scale, Color color)
-    {
-        var position = new Vector2(x, y);
-        string label = ScoreLabel();
-        if (label.Length > 0)
-        {
-            float labelWidth = scoreFont.MeasureString(label).X * scale;
-            spriteBatch.DrawString(scoreFont, label, position + new Vector2(2, 2),
-                Color.Black, 0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
-            spriteBatch.DrawString(scoreFont, label, position,
-                color, 0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
-            position.X += labelWidth + 10f * scale;
-        }
-
-        DrawScoreNumber(score, ScoreDigitCount, position + new Vector2(2, 2), scale, Color.Black);
-        DrawScoreNumber(score, ScoreDigitCount, position, scale, color);
-    }
-
-    private string ScoreLabel() => SupportedHudLabel(scoreFont, "SCORE", "");
 
     private void DrawScoreBoard()
     {
@@ -1338,7 +1333,7 @@ public sealed class Game1 : Game
             new Color(78, 208, 236));
 
         DrawCenteredHudText(SupportedHudLabel(scoreFont, "GAME OVER", ""), panel.Y + 42f * scale, 1.4f * scale);
-        DrawScoreLine(MathF.Round((screenWidth - ScoreLineWidth(scale)) / 2f), panel.Y + 88f * scale, scale, Color.White);
+        DrawLabeledScore(new Vector2(panel.Center.X, panel.Y + 88f * scale), scale, Color.White, centered: true);
         string heading = scoreBoardUnavailable ? "ZEBRICEK NEDOSTUPNY" : "SCORE BOARD";
         DrawCenteredHudText(SupportedHudLabel(scoreFont, heading, "SCORE"), panel.Y + 133f * scale, scale);
 
@@ -1398,19 +1393,19 @@ public sealed class Game1 : Game
             return;
 
         ScoreEntry entry = scoreBoard[index];
-        int points = Math.Min(entry.Points, ScoreMaxValue);
-        float pointsWidth = ScoreDigitCount * scoreDigitAdvance * textScale;
-        float pointsX = x + (ScoreBoardColumnWidth - 16f) * scale - pointsWidth;
+        float pointsX = x + (ScoreBoardColumnWidth - 16f) * scale - ScoreNumberWidth(textScale);
         float nameX = x + ScoreBoardNameGap * scale;
         float nameWidth = pointsX - nameX - 12f * scale;
         DrawScoreName(entry.Name, new Vector2(nameX, y), textScale, nameWidth, color);
-        DrawScoreNumber(points, ScoreDigitCount, new Vector2(pointsX, y), textScale, color);
+        DrawScoreNumber(entry.Points, new Vector2(pointsX, y), textScale, color);
     }
 
-    private void DrawScoreNumber(int value, int digits, Vector2 position, float scale, Color color)
+    private float ScoreNumberWidth(float scale) => ScoreDigitCount * scoreDigitAdvance * scale;
+
+    private void DrawScoreNumber(int value, Vector2 position, float scale, Color color)
     {
         string text = Math.Clamp(value, 0, ScoreMaxValue)
-            .ToString("D" + digits.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+            .ToString($"D{ScoreDigitCount}", CultureInfo.InvariantCulture);
         float cell = scoreDigitAdvance * scale;
         for (int i = 0; i < text.Length; i++)
         {
