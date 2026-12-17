@@ -6,25 +6,17 @@ namespace Raketka;
 
 internal readonly record struct ScoreEntry(string Name, int Points, Guid Id = default);
 
-internal sealed class ScoreBoardStore(string localPath, string? sharedPath = null)
+internal sealed class ScoreBoardStore(string localPath)
 {
     internal const int Size = 10;
     internal const int NameLength = 12;
 
     internal static ScoreBoardStore CreateDefault()
     {
-        string previousPath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Raketka", "scores.txt");
-        if (OperatingSystem.IsWindows())
-        {
-            string shared = Environment.GetEnvironmentVariable("RAKETKA_SHARED_SCORES") ?? @"W:\_\scores.txt";
-            return new ScoreBoardStore(previousPath, string.IsNullOrWhiteSpace(shared) ? null : shared);
-        }
-
-        string homePath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".Raketka", "scores.txt");
-        string localPath = File.Exists(homePath) || !File.Exists(previousPath) ? homePath : previousPath;
-        return new ScoreBoardStore(localPath);
+        string folder = OperatingSystem.IsWindows()
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Raketka")
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".Raketka");
+        return new ScoreBoardStore(Path.Combine(folder, "scores.txt"));
     }
 
     internal static int Rank(List<ScoreEntry> board, int points)
@@ -49,28 +41,11 @@ internal sealed class ScoreBoardStore(string localPath, string? sharedPath = nul
 
     private List<ScoreEntry> AccessBoard(ScoreEntry? entry)
     {
-        if (sharedPath is not null && File.Exists(sharedPath))
-        {
-            try
-            {
-                return AccessBoard(sharedPath, entry, requireExisting: true);
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                // W: may disappear or become read-only between reads and writes.
-            }
-        }
-
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(localPath))!);
-        return AccessBoard(localPath, entry, requireExisting: false);
-    }
-
-    private static List<ScoreEntry> AccessBoard(string path, ScoreEntry? entry, bool requireExisting)
-    {
-        using FileStream gate = OpenGate(path);
-        List<ScoreEntry> board = ReadBoard(path, requireExisting);
+        using FileStream gate = OpenGate(localPath);
+        List<ScoreEntry> board = ReadBoard(localPath);
         if (entry is { } score && !board.Exists(item => item.Id == score.Id) && Insert(board, score))
-            WriteBoard(path, board);
+            WriteBoard(localPath, board);
         return board;
     }
 
@@ -91,17 +66,15 @@ internal sealed class ScoreBoardStore(string localPath, string? sharedPath = nul
         }
     }
 
-    private static List<ScoreEntry> ReadBoard(string path, bool requireExisting)
+    private static List<ScoreEntry> ReadBoard(string path)
     {
         var board = new List<ScoreEntry>(Size);
         FileStream source;
         try
         {
-            source = requireExisting
-                ? new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.Read)
-                : File.OpenRead(path);
+            source = File.OpenRead(path);
         }
-        catch (FileNotFoundException) when (!requireExisting)
+        catch (FileNotFoundException)
         {
             return board;
         }

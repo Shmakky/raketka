@@ -65,6 +65,7 @@ public sealed partial class Game1 : Game
     private const int ScoreMaxValue = 99_999_999;
     private const float ScoreBoardNameGap = 56f;
     private const float ScoreRefreshSeconds = 3f;
+    private const float ScoreSavedSeconds = 5f;
     private const float TitleCreditSeconds = 5f;
     private const float TitleScoreBoardSeconds = 8f;
     private const int ScoreNameLength = ScoreBoardStore.NameLength;
@@ -127,6 +128,7 @@ public sealed partial class Game1 : Game
     private Task<List<ScoreEntry>>? scoreRead;
     private Task<List<ScoreEntry>>? scoreWrite;
     private float scoreRefreshDelay;
+    private float titleReturnDelay;
     private bool scoreBoardUnavailable;
     private bool scoreSaveFailed;
     private Guid submittedScoreId;
@@ -364,6 +366,7 @@ public sealed partial class Game1 : Game
         scoreSaveFailed = false;
         enteringScoreName = false;
         checkingScoreRank = false;
+        titleReturnDelay = 0f;
         scoreName = "";
         lives = StartingLives;
         lifeIconPulseEnds.Clear();
@@ -511,6 +514,7 @@ public sealed partial class Game1 : Game
             {
                 ApplyScoreBoard(scoreWrite.GetAwaiter().GetResult());
                 enteringScoreName = false;
+                titleReturnDelay = ScoreSavedSeconds;
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
@@ -518,6 +522,13 @@ public sealed partial class Game1 : Game
                 scoreBoardUnavailable = true;
             }
             scoreWrite = null;
+        }
+
+        if (titleReturnDelay > 0f)
+        {
+            titleReturnDelay = Math.Max(0f, titleReturnDelay - elapsed);
+            if (titleReturnDelay == 0f && lives == 0)
+                titleScreen = true;
         }
 
         scoreRefreshDelay -= elapsed;

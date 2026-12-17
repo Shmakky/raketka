@@ -28,6 +28,7 @@ jméno – píše se na klávesnici, potvrzuje `Enter`.
 - létající talíře, které střílí zpět
 - bonusy: život navíc a posílení střely (až trojitá salva)
 - tabulka nejlepších deseti skóre, kterou hra zobrazuje na titulní obrazovce
+  (po zápisu nového skóre zůstane vidět 5 sekund a pak se hra vrátí na titulní obrazovku)
 - pět životů, exploze, hudba a zvuky
 
 ## Spuštění
@@ -53,10 +54,6 @@ Hotové buildy pro Windows, Linux a macOS najdete v
 | --- | --- |
 | Windows | `%LOCALAPPDATA%\Raketka\scores.txt` |
 | Linux / macOS | `~/.Raketka/scores.txt` |
-
-Na Windows hra použije sdílený soubor `W:\_\scores.txt`, pokud je dostupný pro čtení
-i zápis. Jinou sdílenou cestu lze nastavit proměnnou `RAKETKA_SHARED_SCORES`.
-Při nedostupnosti sdíleného souboru hra použije místní cestu z tabulky.
 
 ## Struktura projektu
 
